@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # PlanIn API Application
+  planin-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: planin-api
+    ports:
+      - "5000:80"
+      - "5001:443"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+      # Database connection - use environment variables
+      - ConnectionStrings__DefaultConnection=${DB_CONNECTION_STRING}
+      - ConnectionStrings__Redis=redis:6379
+      # JWT Settings
+      - JwtSettings__Secret=${JWT_SECRET}
+      - JwtSettings__Issuer=PlanInAuthServer
+      - JwtSettings__Audience=PlanInAppUsers
+      - JwtSettings__ExpirationInDays=30
+      # AWS S3
+      - AWS__BucketName=${AWS_BUCKET_NAME}
+      - AWS__AccessKey=${AWS_ACCESS_KEY}
+      - AWS__SecretKey=${AWS_SECRET_KEY}
+      - AWS__Region=${AWS_REGION}
+      # Mailjet
+      - Mailjet__PublicKey=${MAILJET_PUBLIC_KEY}
+      - Mailjet__PrivateKey=${MAILJET_PRIVATE_KEY}
+      - Mailjet__SourceEmail=${MAILJET_SOURCE_EMAIL}
+      - Mailjet__SourceName=PlanIn Team
+      # Expo
+      - Expo__AccessToken=${EXPO_ACCESS_TOKEN}
+      - Expo__PushApiUrl=https://exp.host/--/api/v2/push/send
+    depends_on:
+      - redis
+    networks:
+      - planin-network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:80/api/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: planin-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - planin-network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  planin-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+    driver: local
